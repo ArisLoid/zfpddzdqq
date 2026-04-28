@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>怪物战斗游戏</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background-color: #1a1a2e;
+            color: #eee;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        h1 {
+            margin-bottom: 20px;
+            color: #4cc9f0;
+            text-shadow: 0 0 10px rgba(76, 201, 240, 0.5);
+        }
+        
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+        
+        .stats-container {
+            display: flex;
+            justify-content: space-between;
+            width: 800px;
+            padding: 15px;
+            background-color: #16213e;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+        
+        .stat-box {
+            text-align: center;
+            flex: 1;
+        }
+        
+        .stat-box h3 {
+            margin-bottom: 10px;
+            font-size: 18px;
+        }
+        
+        .blue-team {
+            color: #4cc9f0;
+        }
+        
+        .red-team {
+            color: #f72585;
+        }
+        
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+        }
+        
+        #gameCanvas {
+            border: 3px solid #4cc9f0;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(76, 201, 240, 0.3);
+            background-color: #0f3460;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 15px;
+        }
+        
+        button {
+            padding: 12px 25px;
+            font-size: 16px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+        
+        #startBtn {
+            background-color: #4361ee;
+            color: white;
+        }
+        
+        #startBtn:hover {
+            background-color: #3a56d4;
+            transform: translateY(-2px);
+        }
+        
+        #stopBtn {
+            background-color: #f72585;
+            color: white;
+        }
+        
+        #stopBtn:hover {
+            background-color: #e01f75;
+            transform: translateY(-2px);
+        }
+        
+        #resetBtn {
+            background-color: #7209b7;
+            color: white;
+        }
+        
+        #resetBtn:hover {
+            background-color: #6208a0;
+            transform: translateY(-2px);
+        }
+        
+        .game-info {
+            width: 800px;
+            padding: 15px;
+            background-color: #16213e;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+            text-align: center;
+            font-size: 16px;
+        }
+        
+        #statusMessage {
+            font-weight: bold;
+            color: #ffd166;
+        }
+    </style>
+</head>
+<body>
+    <h1>怪物战斗游戏</h1>
+    
+    <div class="game-container">
+        <div class="stats-container">
+            <div class="stat-box">
+                <h3 class="blue-team">蓝方</h3>
+                <div class="stat-value">怪物数量: <span id="blueCount">0</span></div>
+                <div class="stat-value">总伤害: <span id="blueDamage">0</span></div>
+            </div>
+            <div class="stat-box">
+                <h3>战斗状态</h3>
+                <div id="statusMessage">准备开始</div>
+                <div class="stat-value">剩余怪物: <span id="totalMonsters">0</span></div>
+            </div>
+            <div class="stat-box">
+                <h3 class="red-team">红方</h3>
+                <div class="stat-value">怪物数量: <span id="redCount">0</span></div>
+                <div class="stat-value">总伤害: <span id="redDamage">0</span></div>
+            </div>
+        </div>
+        
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        
+        <div class="controls">
+            <button id="startBtn">开始战斗</button>
+            <button id="stopBtn">终止战斗</button>
+            <button id="resetBtn">重置战斗</button>
+        </div>
+        
+        <div class="game-info">
+            <p>怪物属性：血量(100-500)、攻击力(20-80)、防御力(10-50)、移动速度(1-3)、攻击速度(0.5-2次/秒)</p>
+            <p>战斗规则：怪物会自动寻找并攻击敌方最近的怪物，防御力直接减少受到的伤害</p>
+        </div>
+    </div>
+
+    <script>
+        // 游戏常量
+        const CANVAS_WIDTH = 800;
+        const CANVAS_HEIGHT = 600;
+        const BLUE_ZONE_WIDTH = CANVAS_WIDTH / 2;
+        const MONSTER_SIZE = 20;
+        
+        // 游戏状态
+        let gameState = {
+            running: false,
+            blueMonsters: [],
+            redMonsters: [],
+            blueTotalDamage: 0,
+            redTotalDamage: 0,
+            animationId: null
+        };
+        
+        // DOM元素
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const blueCountElement = document.getElementById('blueCount');
+        const redCountElement = document.getElementById('redCount');
+        const blueDamageElement = document.getElementById('blueDamage');
+        const redDamageElement = document.getElementById('redDamage');
+        const statusMessage = document.getElementById('statusMessage');
+        const totalMonstersElement = document.getElementById('totalMonsters');
+        
+        // 怪物类
+        class Monster {
+            constructor(x, y, team) {
+                this.x = x;
+                this.y = y;
+                this.team = team; // 'blue' 或 'red'
+                this.hp = Math.floor(Math.random() * 400) + 100; // 100-500
+                this.maxHp = this.hp;
+                this.attack = Math.floor(Math.random() * 60) + 20; // 20-80
+                this.defense = Math.floor(Math.random() * 40) + 10; // 10-50
+                this.speed = Math.random() * 2 + 1; // 1-3
+                this.attackSpeed = Math.random() * 1.5 + 0.5; // 0.5-2 次/秒
+                this.lastAttackTime = 0;
+                this.target = null;
+                this.alive = true;
+                this.id = Math.random().toString(36).substring(2, 15);
+            }
+            
+            // 寻找最近的敌方怪物
+            findTarget(enemies) {
+                let closestDistance = Infinity;
+                let closestMonster = null;
+                
+                for (const enemy of enemies) {
+                    if (!enemy.alive) continue;
+                    
+                    const distance = Math.sqrt(
+                        Math.pow(this.x - enemy.x, 2) + 
+                        Math.pow(this.y - enemy.y, 2)
+                    );
+                    
+                    if (distance < closestDistance) {
+                        closestDistance = distance;
+                        closestMonster = enemy;
+                    }
+                }
+                
+                return closestMonster;
+            }
+            
+            // 移动到目标
+            moveToTarget() {
+                if (!this.target || !this.target.alive) {
+                    this.target = null;
+                    return;
+                }
+                
+                const dx = this.target.x - this.x;
+                const dy = this.target.y - this.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                // 如果距离大于攻击范围，继续移动
+                if (distance > MONSTER_SIZE * 2) {
+                    const moveX = (dx / distance) * this.speed;
+                    const moveY = (dy / distance) * this.speed;
+                    
+                    this.x += moveX;
+                    this.y += moveY;
+                    
+                    // 限制在画布范围内
+                    this.x = Math.max(MONSTER_SIZE, Math.min(CANVAS_WIDTH - MONSTER_SIZE, this.x));
+                    this.y = Math.max(MONSTER_SIZE, Math.min(CANVAS_HEIGHT - MONSTER_SIZE, this.y));
+                }
+            }
+            
+            // 攻击目标
+            attackTarget(currentTime) {
+                if (!this.target || !this.target.alive) {
+                    this.target = null;
+                    return 0;
+                }
+                
+                const distance = Math.sqrt(
+                    Math.pow(this.x - this.target.x, 2) + 
+                    Math.pow(this.y - this.target.y, 2)
+                );
+                
+                // 检查攻击间隔
+                const attackInterval = 1000 / this.attackSpeed;
+                if (currentTime - this.lastAttackTime < attackInterval) {
+                    return 0;
+                }
+                
+                // 如果在攻击范围内
+                if (distance <= MONSTER_SIZE * 2.5) {
+                    this.lastAttackTime = currentTime;
+                    
+                    // 计算伤害：攻击力 - 防御力，最小为1
+                    let damage = Math.max(1, this.attack - this.target.defense);
+                    
+                    // 应用伤害
+                    this.target.takeDamage(damage);
+                    
+                    return damage;
+                }
+                
+                return 0;
+            }
+            
+            // 受到伤害
+            takeDamage(damage) {
+                this.hp -= damage;
+                if (this.hp <= 0) {
+                    this.hp = 0;
+                    this.alive = false;
+                }
+            }
+            
+            // 绘制怪物
+            draw() {
+                if (!this.alive) return;
+                
+                ctx.save();
+                
+                // 绘制怪物身体
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, MONSTER_SIZE, 0, Math.PI * 2);
+                
+                if (this.team === 'blue') {
+                    ctx.fillStyle = '#4cc9f0';
+                } else {
+                    ctx.fillStyle = '#f72585';
+                }
+                
+                ctx.fill();
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                
+                // 绘制眼睛
+                const eyeOffset = 6;
+                const eyeSize = 4;
+                
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(this.x - eyeOffset, this.y - 2, eyeSize, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.beginPath();
+                ctx.arc(this.x + eyeOffset, this.y - 2, eyeSize, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 瞳孔
+                ctx.fillStyle = '#000';
+                ctx.beginPath();
+                ctx.arc(this.x - eyeOffset, this.y - 2, eyeSize / 2, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.beginPath();
+                ctx.arc(this.x + eyeOffset, this.y - 2, eyeSize / 2, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 绘制血条背景
+                const barWidth = 30;
+                const barHeight = 4;
+                const barX = this.x - barWidth / 2;
+                const barY = this.y - MONSTER_SIZE - 10;
+                
+                ctx.fillStyle = '#333';
+                ctx.fillRect(barX, barY, barWidth, barHeight);
+                
+                // 绘制血条
+                const hpPercentage = this.hp / this.maxHp;
+                let barColor = '#4ecdc4'; // 绿色
+                
+                if (hpPercentage < 0.3) {
+                    barColor = '#ff6b6b'; // 红色
+                } else if (hpPercentage < 0.6) {
+                    barColor = '#ffd166'; // 黄色
+                }
+                
+                ctx.fillStyle = barColor;
+                ctx.fillRect(barX, barY, barWidth * hpPercentage, barHeight);
+                
+                ctx.restore();
+            }
+        }
+        
+        // 初始化游戏
+        function initGame() {
+            gameState.blueMonsters = [];
+            gameState.redMonsters = [];
+            gameState.blueTotalDamage = 0;
+            gameState.redTotalDamage = 0;
+            gameState.running = false;
+            
+            // 生成蓝方怪物（1-10个）
+            const blueMonsterCount = Math.floor(Math.random() * 10) + 1;
+            for (let i = 0; i < blueMonsterCount; i++) {
+                const x = Math.random() * (BLUE_ZONE_WIDTH - MONSTER_SIZE * 2) + MONSTER_SIZE;
+                const y = Math.random() * (CANVAS_HEIGHT - MONSTER_SIZE * 2) + MONSTER_SIZE;
+                gameState.blueMonsters.push(new Monster(x, y, 'blue'));
+            }
+            
+            // 生成红方怪物（1-10个）
+            const redMonsterCount = Math.floor(Math.random() * 10) + 1;
+            for (let i = 0; i < redMonsterCount; i++) {
+                const x = BLUE_ZONE_WIDTH + Math.random() * (BLUE_ZONE_WIDTH - MONSTER_SIZE * 2) + MONSTER_SIZE;
+                const y = Math.random() * (CANVAS_HEIGHT - MONSTER_SIZE * 2) + MONSTER_SIZE;
+                gameState.redMonsters.push(new Monster(x, y, 'red'));
+            }
+            
+            updateUI();
+        }
+        
+        // 更新UI
+        function updateUI() {
+            const aliveBlueMonsters = gameState.blueMonsters.filter(m => m.alive).length;
+            const aliveRedMonsters = gameState.redMonsters.filter(m => m.alive).length;
+            
+            blueCountElement.textContent = aliveBlueMonsters;
+            redCountElement.textContent = aliveRedMonsters;
+            blueDamageElement.textContent = gameState.blueTotalDamage;
+            redDamageElement.textContent = gameState.redTotalDamage;
+            totalMonstersElement.textContent = aliveBlueMonsters + aliveRedMonsters;
+            
+            if (!gameState.running) {
+                if (aliveBlueMonsters === 0 && aliveRedMonsters === 0) {
+                    statusMessage.textContent = '平局！所有怪物都阵亡了';
+                } else if (aliveBlueMonsters === 0) {
+                    statusMessage.textContent = '红方获胜！';
+                } else if (aliveRedMonsters === 0) {
+                    statusMessage.textContent = '蓝方获胜！';
+                } else {
+                    statusMessage.textContent = '准备开始';
+                }
+            } else {
+                statusMessage.textContent = '战斗进行中...';
+            }
+        }
+        
+        // 绘制游戏界面
+        function draw() {
+            // 清空画布
+            ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+            
+            // 绘制分界线
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([10, 5]);
+            ctx.beginPath();
+            ctx.moveTo(BLUE_ZONE_WIDTH, 0);
+            ctx.lineTo(BLUE_ZONE_WIDTH, CANVAS_HEIGHT);
+            ctx.stroke();
+            ctx.restore();
+            
+            // 绘制蓝方区域背景
+            ctx.fillStyle = 'rgba(76, 201, 240, 0.1)';
+            ctx.fillRect(0, 0, BLUE_ZONE_WIDTH, CANVAS_HEIGHT);
+            
+            // 绘制红方区域背景
+            ctx.fillStyle = 'rgba(247, 37, 133, 0.1)';
+            ctx.fillRect(BLUE_ZONE_WIDTH, 0, BLUE_ZONE_WIDTH, CANVAS_HEIGHT);
+            
+            // 绘制所有怪物
+            gameState.blueMonsters.forEach(monster => monster.draw());
+            gameState.redMonsters.forEach(monster => monster.draw());
+        }
+        
+        // 游戏主循环
+        function gameLoop(currentTime) {
+            if (!gameState.running) return;
+            
+            // 检查是否还有怪物活着
+            const aliveBlueMonsters = gameState.blueMonsters.filter(m => m.alive);
+            const aliveRedMonsters = gameState.redMonsters.filter(m => m.alive);
+            
+            if (aliveBlueMonsters.length === 0 || aliveRedMonsters.length === 0) {
+                gameState.running = false;
+                updateUI();
+                draw();
+                return;
+            }
+            
+            // 更新蓝方怪物
+            aliveBlueMonsters.forEach(monster => {
+                // 寻找目标
+                if (!monster.target || !monster.target.alive) {
+                    monster.target = monster.findTarget(aliveRedMonsters);
+                }
+                
+                // 移动
+                monster.moveToTarget();
+                
+                // 攻击
+                const damage = monster.attackTarget(currentTime);
+                if (damage > 0) {
+                    gameState.blueTotalDamage += damage;
+                }
+            });
+            
+            // 更新红方怪物
+            aliveRedMonsters.forEach(monster => {
+                // 寻找目标
+                if (!monster.target || !monster.target.alive) {
+                    monster.target = monster.findTarget(aliveBlueMonsters);
+                }
+                
+                // 移动
+                monster.moveToTarget();
+                
+                // 攻击
+                const damage = monster.attackTarget(currentTime);
+                if (damage > 0) {
+                    gameState.redTotalDamage += damage;
+                }
+            });
+            
+            // 更新UI
+            updateUI();
+            
+            // 绘制
+            draw();
+            
+            // 继续循环
+            gameState.animationId = requestAnimationFrame(gameLoop);
+        }
+        
+        // 开始战斗
+        function startBattle() {
+            if (gameState.running) return;
+            
+            // 检查是否还有怪物可以战斗
+            const aliveBlueMonsters = gameState.blueMonsters.filter(m => m.alive);
+            const aliveRedMonsters = gameState.redMonsters.filter(m => m.alive);
+            
+            if (aliveBlueMonsters.length === 0 || aliveRedMonsters.length === 0) {
+                alert('没有足够的怪物进行战斗，请先重置战斗！');
+                return;
+            }
+            
+            gameState.running = true;
+            updateUI();
+            gameLoop(performance.now());
+        }
+        
+        // 终止战斗
+        function stopBattle() {
+            if (!gameState.running) return;
+            
+            gameState.running = false;
+            if (gameState.animationId) {
+                cancelAnimationFrame(gameState.animationId);
+            }
+            updateUI();
+        }
+        
+        // 重置战斗
+        function resetBattle() {
+            stopBattle();
+            initGame();
+            draw();
+        }
+        
+        // 事件监听器
+        startBtn.addEventListener('click', startBattle);
+        stopBtn.addEventListener('click', stopBattle);
+        resetBtn.addEventListener('click', resetBattle);
+        
+        // 初始化游戏
+        initGame();
+        draw();
+    </script>
+</body>
+</html>
